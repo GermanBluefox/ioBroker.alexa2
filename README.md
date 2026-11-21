@@ -434,6 +434,10 @@ A structure like the following is possible:
 ## Messages for scripts and AI agents
 `sendTo('alexa2.0', 'help', {})` answers `{ help, commands }`: a description of the messages and of the most important command states for AI agents (e.g. pi-agent) and script authors, and the list of all commands with `write` (`true` if the command has an effect on a device).
 
+Two messages follow the shared catalog of commands for ioBroker adapters, so every speaker or player adapter can be called the same way (they are marked with `standard` in the answer of `help`):
+* `sendTo('alexa2.0', 'speak', {text, device, room, volume})` (`speech.speak`): Alexa says the text on the Echo (serial number or name), on the Echo devices of an ioBroker room, or without `device` and `room` on all Echo devices; `volume` is set for the text and restored afterwards, long texts are split. Answer `{ok: true, devices: [names]}` as soon as Amazon took it, or `{error, reason}`.
+* `sendTo('alexa2.0', 'getPlayers', {})` (`media.getPlayers`): `{players: [{id, name, room, kinds, group}]}`, the Echo devices and groups with a media player.
+
 ## Troubleshooting
 
 ### Problem with Cookie determination with SMS based 2FA flow
@@ -511,6 +515,7 @@ If you region is not present, and you find out the value, do not hesitate to enr
 <!-- ### **WORK IN PROGRESS** -->
 ### **WORK IN PROGRESS**
 * (Bluefox) Added the message "help": a description of all messages for AI agents (e.g. pi-agent), and common.supportedMessages.help
+* (Bluefox) Added the standard commands of the shared catalog: speech.speak (`speak`), media.getPlayers (`getPlayers`); unknown commands get an answer
 
 ### 3.28.3 (2026-07-06)
 * (@Apollon77) Fix the proxy login process when no static port is specified

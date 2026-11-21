@@ -6,6 +6,7 @@ const os = require('os');
 const utils = require('@iobroker/adapter-core'); // Get common adapter utils
 const shObjects = require('./lib/smarthomedevices.js');
 const { COMMANDS, HELP } = require('./lib/help.js');
+const standard = require('./lib/standard.js');
 const { rrulestr } = require('rrule');
 
 let Sentry;
@@ -652,7 +653,30 @@ function processMessage(msg) {
         case 'sendSequenceCommand':
             sendSequenceCommand(msg);
             break;
+        case 'speak':
+            // speech.speak of the shared catalog: runs without a callback too
+            answerStandard(msg, standard.speak({alexa, adapter}, msg.message));
+            break;
+        case 'getPlayers':
+            // media.getPlayers of the shared catalog
+            answerStandard(msg, standard.getPlayers({alexa, adapter}));
+            break;
+        default:
+            if (msg.callback) adapter.sendTo(msg.from, msg.command, {error: `Unknown command "${msg.command}"`, reason: 'NOT_SUPPORTED'}, msg.callback);
+            break;
     }
+}
+
+/**
+ * Send the answer of a standard command to the caller, also if it failed
+ *
+ * @param {object} msg the message
+ * @param {Promise<object>} promise the answer of the command
+ */
+function answerStandard(msg, promise) {
+    promise
+        .catch(err => ({error: `Cannot ${msg.command}: ${(err && err.message) || err}`}))
+        .then(answer => msg.callback && adapter.sendTo(msg.from, msg.command, answer, msg.callback));
 }
 
 function getStatusInfo(msg) {
