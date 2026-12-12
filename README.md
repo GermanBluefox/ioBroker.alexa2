@@ -536,6 +536,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox) Fixed: player states are filled from the "now playing" push messages when Amazon delivers an empty player (e.g. Spotify) instead of being reset (#1262)
 * (@GermanBluefox) Added the button `Commands.reboot` to restart a device (#1222)
 * (@GermanBluefox) Added the channel `Media` next to `Player`, which the type-detector recognizes as a media player
+* (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
 
 ### 3.28.3 (2026-07-06)
 * (@Apollon77) Fix the proxy login process when no static port is specified
