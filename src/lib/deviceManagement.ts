@@ -2,6 +2,7 @@ import type { AdapterInstance } from '@iobroker/adapter-core';
 import {
     DeviceManagement,
     type ActionContext,
+    type ControlRole,
     type ControlState,
     type DeviceAction,
     type DeviceControl,
@@ -256,6 +257,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
                 icon: ICON_MOON,
                 label: T.doNotDisturb,
                 stateId: `${full}.Commands.doNotDisturb`,
+                getStateHandler: () => this.read(`${base}.Commands.doNotDisturb`),
                 handler: (_deviceId, _controlId, value) => this.write(`${base}.Commands.doNotDisturb`, !!value),
             });
         }
@@ -269,6 +271,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
                 id: 'textCommand',
                 icon: ICON_MIC,
                 description: T.textCommand,
+                needsConnection: true,
                 inputBefore: { label: T.command, type: 'text' },
                 handler: async (deviceId, context, options) => {
                     const command = typeof options?.value === 'string' ? options.value.trim() : '';
@@ -284,6 +287,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
                 id: 'deviceStop',
                 icon: 'stop',
                 description: T.stop,
+                needsConnection: true,
                 handler: async (deviceId, context) => {
                     await this.writeOrShow(context, `${devId(serialOf(deviceId))}.Commands.deviceStop`, true);
                     return { refresh: 'none' };
@@ -295,6 +299,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
                 id: 'reboot',
                 icon: 'refresh',
                 description: T.reboot,
+                needsConnection: true,
                 confirmation: T.rebootConfirm,
                 handler: async (deviceId, context) => {
                     await this.writeOrShow(context, `${devId(serialOf(deviceId))}.Commands.reboot`, true);
@@ -470,6 +475,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             id: 'speak',
             icon: ICON_SPEAK,
             description: T.speak,
+            needsConnection: true,
             handler: (deviceId, context) => this.speak(deviceId, context),
         };
     }
@@ -549,15 +555,37 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
         const fullPlayer = this.fullId(player);
         const has = (state: string): boolean => this.service.hasObject(`${player}.${state}`);
         const controls: DeviceControl<string>[] = [];
+        // The value of a control is the value of its state (dm-utils < 3.3 does not read it by itself)
+        const read =
+            (state: string): DeviceControl<string>['getStateHandler'] =>
+            () =>
+                this.read(`${player}.${state}`);
+        // Only shown in the player: cover, title, artist, ...
+        const info = (role: ControlRole, state: string): void => {
+            if (has(state)) {
+                controls.push({
+                    id: state,
+                    type: 'info',
+                    role,
+                    // what an offline device played last is of no use: without a connection there is no player
+                    needsConnection: true,
+                    stateId: `${fullPlayer}.${state}`,
+                    getStateHandler: read(state),
+                });
+            }
+        };
 
         if (has('controlPlay') && has('controlPause')) {
             controls.push({
                 id: 'playPause',
                 type: 'icon',
+                role: 'media.state',
                 // shows play while it is stopped and pause while it plays
                 icon: 'play',
                 description: T.playPause,
+                needsConnection: true,
                 stateId: `${fullPlayer}.currentState`,
+                getStateHandler: read('currentState'),
                 handler: async (_deviceId, _controlId, value) => {
                     const result = await this.write(`${player}.${value ? 'controlPlay' : 'controlPause'}`, true);
                     return 'error' in result ? result : this.state(!!value);
@@ -568,8 +596,10 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             controls.push({
                 id: 'previous',
                 type: 'button',
+                role: 'button.prev',
                 icon: 'previous',
                 description: T.previous,
+                needsConnection: true,
                 handler: () => this.write(`${player}.controlPrevious`, true),
             });
         }
@@ -577,8 +607,10 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             controls.push({
                 id: 'next',
                 type: 'button',
+                role: 'button.next',
                 icon: 'next',
                 description: T.next,
+                needsConnection: true,
                 handler: () => this.write(`${player}.controlNext`, true),
             });
         }
@@ -586,12 +618,15 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             controls.push({
                 id: 'volume',
                 type: 'slider',
+                role: 'level.volume',
                 label: T.volume,
                 min: 0,
                 max: 100,
                 step: 1,
                 unit: '%',
+                needsConnection: true,
                 stateId: `${fullPlayer}.volume`,
+                getStateHandler: read('volume'),
                 handler: (_deviceId, _controlId, value) => this.writeVolume(`${player}.volume`, value),
             });
         }
@@ -599,10 +634,13 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             controls.push({
                 id: 'shuffle',
                 type: 'icon',
+                role: 'media.mode.shuffle',
                 icon: ICON_SHUFFLE,
                 description: T.shuffle,
                 colorOn: 'primary',
+                needsConnection: true,
                 stateId: `${fullPlayer}.controlShuffle`,
+                getStateHandler: read('controlShuffle'),
                 handler: (_deviceId, _controlId, value) => this.write(`${player}.controlShuffle`, !!value),
             });
         }
@@ -610,13 +648,27 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             controls.push({
                 id: 'repeat',
                 type: 'icon',
+                role: 'media.mode.repeat',
                 icon: ICON_REPEAT,
                 description: T.repeat,
                 colorOn: 'primary',
+                needsConnection: true,
                 stateId: `${fullPlayer}.controlRepeat`,
+                getStateHandler: read('controlRepeat'),
                 handler: (_deviceId, _controlId, value) => this.write(`${player}.controlRepeat`, !!value),
             });
         }
+        // `muted` cannot be written: the player only shows it
+        info('media.mute', 'muted');
+        info('media.cover', 'mainArtUrl');
+        info('media.title', 'currentTitle');
+        info('media.artist', 'currentArtist');
+        info('media.album', 'currentAlbum');
+        // e.g. "Amazon Music" or "TuneIn Live-Radio"
+        info('media.input', 'providerName');
+        // seconds; the adapter counts the progress up every two seconds while playing
+        info('media.elapsed', 'mediaProgress');
+        info('media.duration', 'mediaLength');
 
         const actions: DeviceAction<string>[] = [];
         if (this.musicProviders(device).length) {
@@ -624,6 +676,7 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
                 id: 'playMusic',
                 icon: ICON_LIBRARY,
                 description: T.playMusic,
+                needsConnection: true,
                 handler: (deviceId, context) => this.playMusic(deviceId, context),
             });
         }
@@ -844,6 +897,15 @@ export class AlexaDeviceManagement extends DeviceManagement<AdapterInstance, str
             }, VOLUME_DELAY),
         );
         return this.state(volume);
+    }
+
+    /** The state of a control; a state without a value has `ts` 0, so the GUI keeps what it shows */
+    private async read(id: string): Promise<ioBroker.State | ErrorResponse> {
+        try {
+            return (await this.adapter.getStateAsync(id)) ?? { val: null, ack: true, ts: 0, lc: 0, from: '' };
+        } catch (e) {
+            return { error: { code: 500, message: (e as Error).message } };
+        }
     }
 
     /** Writes a command (ack=false), like a script; answers the state for a control */
